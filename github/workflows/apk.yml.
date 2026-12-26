@@ -1,0 +1,149 @@
+name: APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Files
+        run: |
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          mkdir -p app
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.example.fonarik'
+            compileSdk 34
+            defaultConfig { applicationId 'com.example.fonarik'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="Фонарик" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          mkdir -p app/src/main/java/com/example/fonarik
+          cat > app/src/main/java/com/example/fonarik/MainActivity.java <<'EOF'
+          package com.example.fonarik;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.hardware.camera2.CameraCharacteristics;
+          import android.hardware.camera2.CameraManager;
+          import android.os.Bundle;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+
+          public class MainActivity extends Activity {
+            @Override protected void onCreate(Bundle state) {
+              super.onCreate(state);
+              WebView web = new WebView(this);
+              web.getSettings().setJavaScriptEnabled(true);
+              web.addJavascriptInterface(this, "Torch");
+              web.loadUrl("file:///android_asset/index.html");
+              setContentView(web);
+            }
+
+            @JavascriptInterface public void set(boolean on) {
+              try {
+                CameraManager m = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+                for (String id : m.getCameraIdList()) {
+                  if (Boolean.TRUE.equals(m.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) {
+                    m.setTorchMode(id, on);
+                    return;
+                  }
+                }
+              } catch (Exception ignored) { }
+            }
+          }
+          EOF
+          mkdir -p app/src/main/assets
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!doctype html>
+          <html lang="ru">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <title>Фонарик</title>
+          <meta name="claude:search" content="Фонарик для телефона с большой круглой кнопкой. При выключении появляется окно плана Pro. Тёмный экран плавно становится светлым.">
+          <style>
+          :root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+          html,body{height:100%;margin:0}
+          body{background:#10182b;color:#eef2ff;font:17px system-ui,sans-serif;display:grid;place-items:center;overflow:hidden;transition:background .7s,color .7s}
+          body.on{background:#fffdf2;color:#1b2033}
+          main{text-align:center}
+          #power{width:190px;height:190px;border-radius:50%;border:0;background:#202c49;color:#aab6dd;cursor:pointer;transition:.5s cubic-bezier(.3,1.5,.5,1);box-shadow:0 0 0 14px #17213a}
+          #power:active{transform:scale(.92)}
+          .on #power{background:#ffcf3f;color:#3a2a00;box-shadow:0 0 0 18px #ffe58a66,0 0 90px 30px #ffd84d99}
+          svg{width:70px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+          p{margin-top:44px}
+          #veil{position:fixed;inset:0;background:#050814b3;display:flex;align-items:flex-end;opacity:0;visibility:hidden;transition:.4s}
+          #veil.show{opacity:1;visibility:visible}
+          #sheet{box-sizing:border-box;width:100%;max-width:460px;margin:auto auto 0;background:#fff;color:#1b2033;border-radius:28px 28px 0 0;padding:28px 24px calc(24px + env(safe-area-inset-bottom,0px));text-align:center;transform:translateY(100%);transition:transform .55s cubic-bezier(.2,1.2,.4,1)}
+          .show #sheet{transform:none}
+          h2{margin:0}
+          .price{font-size:44px;font-weight:800;margin:14px}
+          #sheet button{width:100%;padding:16px;border:0;border-radius:16px;font:inherit;font-weight:700;cursor:pointer}
+          #buy{background:#ffcf3f;color:#3a2a00}
+          #keep{background:none;color:#69718c;margin-top:6px}
+          @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+          </style>
+          </head>
+          <body>
+          <main>
+          <button id="power" aria-label="Включить или выключить фонарик"><svg viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg></button>
+          <p id="status">Нажмите, чтобы включить</p>
+          </main>
+          <div id="veil"><div id="sheet" role="dialog" aria-label="План Pro">
+          <h2>Выключение доступно в Pro</h2>
+          <div class="price">1000 ₽</div>
+          <button id="buy">Купить Pro</button>
+          <button id="keep">Оставить свет включённым</button>
+          </div></div>
+          <script>
+          const $=id=>document.getElementById(id);
+          let on=false,stream=null;
+          function torch(v){if(window.Torch)Torch.set(v)}
+          function set(v){
+            on=v;document.body.classList.toggle('on',v);
+            $('status').textContent=v?'Фонарик включён':'Нажмите, чтобы включить';
+            torch(v);
+          }
+          $('power').onclick=()=>{
+            if(!on)set(true);else $('veil').classList.add('show');
+          };
+          $('keep').onclick=()=>$('veil').classList.remove('show');
+          $('buy').onclick=()=>{
+            $('buy').textContent='Оформляем…';
+            setTimeout(()=>{$('veil').classList.remove('show');$('buy').textContent='Купить Pro';set(false)},1400);
+          };
+          </script>
+          </body>
+          </html>
+          EOF
+
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fonarik
+          path: app/build/outputs/apk/debug/app-debug.apk
